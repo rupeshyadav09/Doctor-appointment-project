@@ -1,29 +1,24 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
 import {
-  FiActivity, FiCalendar, FiChevronDown, FiClock, FiHeart, FiHome,
-  FiLogOut, FiMenu, FiPhone, FiSearch, FiShield, FiStar, FiUser, FiX
+  FiActivity, FiCalendar, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiHome,
+  FiLogOut, FiMenu, FiPhone, FiShield, FiStar, FiUser, FiX
 } from 'react-icons/fi';
+import { apiRequest, apiRequestBlob } from './services/api';
+import { sessionCleared, sessionUpdated } from './store/authSlice';
+import { createAppointment, fetchAppointments } from './store/appointmentsSlice';
 import './App.css';
 
-const API = import.meta.env.VITE_API_URL || '';
-const seedAppointments = [
-  { _id: 'demo-1', doctorType: 'Cardiology', date: '2026-12-12', time: '10:30 AM', status: 'Confirmed', comments: 'Routine heart checkup' },
-  { _id: 'demo-2', doctorType: 'Dermatology', date: '2026-10-18', time: '02:00 PM', status: 'Completed', comments: 'Follow-up consultation' }
-];
+const APP_YEAR = new Date().getFullYear();
 
-function getSession() {
-  try { return JSON.parse(localStorage.getItem('medicare-session')) || null; } catch { return null; }
-}
-
-async function apiRequest(path, options = {}) {
-  const session = getSession();
-  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
-  if (session?.token) headers.Authorization = `Bearer ${session.token}`;
-  const response = await fetch(`${API}${path}`, { ...options, headers });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || 'Something went wrong');
-  return data;
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read the selected file'));
+    reader.readAsDataURL(file);
+  });
 }
 
 function Logo({ light = false }) {
@@ -62,7 +57,9 @@ function AppHeader({ session, onLogout, onMenu }) {
         <a href="/services"><FiActivity /> Services</a>
       </div>
       <div className="header-profile">
-        <span className="avatar">{session?.user?.name?.[0] || 'P'}</span>
+        {session?.user?.avatar
+          ? <img className="avatar avatar-image" src={session.user.avatar} alt="" />
+          : <span className="avatar">{session?.user?.name?.[0] || 'P'}</span>}
         <div><strong>{session?.user?.name || 'Patient'}</strong><small>Patient</small></div>
         <button className="icon-button" onClick={onLogout} aria-label="Logout"><FiLogOut /></button>
       </div>
@@ -77,7 +74,10 @@ function Sidebar({ open, onClose, session, onLogout }) {
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <div className="sidebar-head"><Logo /><button onClick={onClose}><FiX /></button></div>
         <div className="side-profile">
-          <div className="side-avatar">{session?.user?.name?.[0] || 'P'}<span /></div>
+          <div className="side-avatar">
+            {session?.user?.avatar ? <img src={session.user.avatar} alt="" /> : (session?.user?.name?.[0] || 'P')}
+            <span />
+          </div>
           <strong>{session?.user?.name || 'Patient Name'}</strong>
           <small>Patient</small>
         </div>
@@ -96,6 +96,18 @@ function Sidebar({ open, onClose, session, onLogout }) {
 function HomePage() {
   const navigate = useNavigate();
   const [faq, setFaq] = useState(0);
+  const doctorCarousel = useRef(null);
+  const scrollDoctors = (direction) => {
+    doctorCarousel.current?.scrollBy({
+      left: direction * doctorCarousel.current.clientWidth * 0.8,
+      behavior: 'smooth'
+    });
+  };
+  const doctors = [
+    ['Dr. Sarah Mitchell', 'Cardiology', 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=500&q=80'],
+    ['Dr. James Wilson', 'Neurology', 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=500&q=80'],
+    ['Dr. Emily Chen', 'Dermatology', 'https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=500&q=80']
+  ];
   const questions = [
     ['How do I book an appointment?', 'Choose a specialty, select a suitable date and time, then submit your appointment details.'],
     ['Can I cancel or reschedule?', 'Yes. Open My Appointments to review your bookings and contact support for changes.'],
@@ -132,21 +144,29 @@ function HomePage() {
         <div className="section-heading"><div><span>OUR SERVICES</span><h2>Care for every need</h2></div><a href="/services">View all services →</a></div>
         <div className="service-grid">
           {[
-            ['heart', 'Cardiology', 'Advanced heart care and prevention'],
-            ['brain', 'Neurology', 'Expert care for the nervous system'],
-            ['skin', 'Dermatology', 'Healthy skin, hair and nail solutions'],
-            ['child', 'Pediatrics', 'Gentle care for growing children']
-          ].map(([icon, title, text]) => (
+            ['Cardiology', 'Advanced heart care and prevention'],
+            ['Neurology', 'Expert care for the nervous system'],
+            ['Dermatology', 'Healthy skin, hair and nail solutions'],
+            ['Pediatrics', 'Gentle care for growing children']
+          ].map(([title, text]) => (
             <article className="service-card" key={title}><div className="service-icon"><FiActivity /></div><h3>{title}</h3><p>{text}</p><button onClick={() => navigate('/book')}>Learn more →</button></article>
           ))}
         </div>
       </section>
       <section className="doctors-section" id="doctors">
-        <div className="section-heading centered"><div><span>MEET OUR TEAM</span><h2>Trusted medical specialists</h2></div></div>
-        <div className="doctor-grid">
-          {[['Dr. Sarah Mitchell','Cardiology','https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=500&q=80'],['Dr. James Wilson','Neurology','https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=500&q=80'],['Dr. Emily Chen','Dermatology','https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=500&q=80']].map(([name, specialty, image]) => (
+        <div className="section-heading centered">
+          <div><span>MEET OUR TEAM</span><h2>Trusted medical specialists</h2></div>
+          <div className="carousel-controls">
+            <button onClick={() => scrollDoctors(-1)} aria-label="Previous doctors"><FiChevronLeft /></button>
+            <button onClick={() => scrollDoctors(1)} aria-label="Next doctors"><FiChevronRight /></button>
+          </div>
+        </div>
+        <div className="doctor-carousel" ref={doctorCarousel}>
+          <div className="doctor-grid">
+          {doctors.map(([name, specialty, image]) => (
             <article className="doctor-card" key={name}><img src={image} alt={name} /><div><h3>{name}</h3><p>{specialty}</p><button onClick={() => navigate('/book')}><FiCalendar /> Book visit</button></div></article>
           ))}
+          </div>
         </div>
       </section>
       <section className="faq-section" id="faq">
@@ -159,6 +179,11 @@ function HomePage() {
         ))}</div>
       </section>
       <section className="cta"><div><span>READY WHEN YOU ARE</span><h2>Take the first step toward better health</h2></div><button className="button button-white" onClick={() => navigate('/book')}>Book an appointment →</button></section>
+      <footer className="site-footer flex flex-col gap-2">
+        <Logo light />
+        <p>Care that puts you first. Your health journey starts here.</p>
+        <small>© {APP_YEAR} MediCare+. For demonstration purposes.</small>
+      </footer>
     </main>
   );
 }
@@ -177,18 +202,10 @@ function AuthPage({ mode, setSession }) {
     if (!isLogin && (!form.name || form.phone.length < 7)) return setError('Please enter your name and a valid phone number.');
     setLoading(true);
     try {
-      let result;
-      try { result = await apiRequest(`/api/auth/${isLogin ? 'login' : 'register'}`, { method: 'POST', body: JSON.stringify(form) }); }
-      catch (apiError) {
-        if (!isLogin) {
-          const newSession = { token: 'demo-token', user: { id: 'demo-user', name: form.name, email: form.email, phone: form.phone } };
-          localStorage.setItem('medicare-session', JSON.stringify(newSession));
-          setSession(newSession); navigate('/dashboard'); return;
-        }
-        throw apiError;
-      }
+      const result = await apiRequest(`/api/auth/${isLogin ? 'login' : 'register'}`, { method: 'POST', body: JSON.stringify(form) });
       localStorage.setItem('medicare-session', JSON.stringify(result));
-      setSession(result); navigate('/dashboard');
+      setSession(result);
+      navigate('/dashboard', { state: { notice: isLogin ? 'Signed in successfully' : 'Account created successfully' } });
     } catch (apiError) { setError(apiError.message); }
     finally { setLoading(false); }
   };
@@ -219,25 +236,53 @@ function Dashboard({ session, setSession }) {
   const [profile, setProfile] = useState(session?.user || {});
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
   useEffect(() => {
-    apiRequest('/api/profile').then(setProfile).catch(() => {});
+    apiRequest('/api/profile').then(setProfile).catch((requestError) => setError(requestError.message));
   }, []);
+  const updatePhoto = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setError('Choose a PNG, JPG or WebP image smaller than 2 MB.');
+      event.target.value = '';
+      return;
+    }
+    try {
+      setProfile({ ...profile, avatar: await readFileAsDataUrl(file) });
+      setError('');
+    } catch (readError) {
+      setError(readError.message);
+    }
+  };
   const save = async (event) => {
     event.preventDefault();
     try {
       const updated = await apiRequest('/api/profile', { method: 'PUT', body: JSON.stringify(profile) });
       setProfile(updated);
-    } catch { /* Demo mode keeps the local form values. */ }
-    const updatedSession = { ...session, user: profile };
-    localStorage.setItem('medicare-session', JSON.stringify(updatedSession)); setSession(updatedSession);
-    setEditing(false); setSaved(true); setTimeout(() => setSaved(false), 2500);
+      const updatedSession = { ...session, user: updated };
+      localStorage.setItem('medicare-session', JSON.stringify(updatedSession));
+      setSession(updatedSession);
+      setEditing(false); setSaved(true); setError('');
+      setTimeout(() => setSaved(false), 2500);
+    } catch (saveError) {
+      setError(saveError.message);
+    }
   };
   return (
     <div className="page-card profile-card">
       <div className="page-title"><div><span>PATIENT DETAILS</span><h1>My Profile</h1></div><button className="button button-outline" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Edit profile'}</button></div>
       {saved && <div className="toast">Profile updated successfully</div>}
+      {error && <div className="form-error profile-error">{error}</div>}
       <div className="profile-layout">
-        <div className="profile-summary"><div className="profile-avatar">{profile.name?.[0] || 'P'}<button aria-label="Change photo">↟</button></div><h2>{profile.name}</h2><p>{profile.email}</p><span className="verified"><FiShield /> Verified patient</span></div>
+        <div className="profile-summary">
+          <div className="profile-avatar">
+            {profile.avatar ? <img src={profile.avatar} alt="Patient profile" /> : (profile.name?.[0] || 'P')}
+            {editing && <label className="photo-upload" htmlFor="patient-photo" aria-label="Upload profile photo">↟</label>}
+          </div>
+          {editing && <input id="patient-photo" className="visually-hidden" type="file" accept="image/*" onChange={updatePhoto} />}
+          <h2>{profile.name}</h2><p>{profile.email}</p><span className="verified"><FiShield /> Verified patient</span>
+        </div>
         <form className="profile-form" onSubmit={save}>
           <label>Full name<input disabled={!editing} value={profile.name || ''} onChange={(e) => setProfile({...profile, name: e.target.value})} /></label>
           <label>Email address<input disabled value={profile.email || ''} /></label>
@@ -252,25 +297,41 @@ function Dashboard({ session, setSession }) {
   );
 }
 
-function BookAppointment({ session }) {
+function BookAppointment() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ doctorType: '', date: '', time: '', comments: '', reportName: '' });
+  const dispatch = useDispatch();
+  const [form, setForm] = useState({ doctorType: '', date: '', time: '', comments: '', reportName: '', reportData: '' });
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const update = (event) => setForm({ ...form, [event.target.name]: event.target.value });
+  const updateReport = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png'];
+    if (!allowedTypes.includes(file.type) || file.size > 3 * 1024 * 1024) {
+      setError('Upload a PDF, JPG or PNG smaller than 3 MB.');
+      event.target.value = '';
+      return;
+    }
+    try {
+      const reportData = await readFileAsDataUrl(file);
+      setForm({ ...form, reportName: file.name, reportData });
+      setError('');
+    } catch (readError) {
+      setError(readError.message);
+    }
+  };
   const submit = async (event) => {
     event.preventDefault();
     if (!form.doctorType || !form.date || !form.time) return setError('Please select a doctor type, date and time.');
     if (new Date(`${form.date}T${form.time}`) < new Date()) return setError('Please choose a future appointment time.');
     setError('');
     try {
-      await apiRequest('/api/appointments', { method: 'POST', body: JSON.stringify(form) });
-    } catch {
-      const saved = JSON.parse(localStorage.getItem('medicare-demo-appointments') || '[]');
-      saved.unshift({ _id: `demo-${Date.now()}`, ...form, status: 'Confirmed', createdAt: new Date() });
-      localStorage.setItem('medicare-demo-appointments', JSON.stringify(saved));
+      await dispatch(createAppointment(form)).unwrap();
+      setSuccess(true);
+    } catch (requestError) {
+      setError(typeof requestError === 'string' ? requestError : requestError.message || 'Could not book this appointment');
     }
-    setSuccess(true);
   };
   return (
     <div className="page-card booking-card">
@@ -291,7 +352,7 @@ function BookAppointment({ session }) {
             <div className="form-section">
               <h3><b>3</b> Additional details</h3>
               <label>Comments<textarea name="comments" value={form.comments} onChange={update} placeholder="Describe symptoms or add a note for the doctor..." /></label>
-              <label>Upload report<input name="reportName" type="file" onChange={(e) => setForm({...form, reportName: e.target.files?.[0]?.name || ''})} /></label>
+              <label>Upload report (PDF, JPG or PNG; max 3 MB)<input name="reportName" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={updateReport} />{form.reportName && <small className="selected-file">{form.reportName}</small>}</label>
             </div>
             {error && <div className="form-error">{error}</div>}
             <button className="button button-primary booking-submit" type="submit">Confirm appointment <span>→</span></button>
@@ -303,30 +364,46 @@ function BookAppointment({ session }) {
 }
 
 function Appointments() {
-  const [appointments, setAppointments] = useState([]);
+  const dispatch = useDispatch();
+  const { items: appointments, loading, error } = useSelector((state) => state.appointments);
   const [year, setYear] = useState('All');
+  const [downloadError, setDownloadError] = useState('');
   useEffect(() => {
-    apiRequest('/api/appointments').then(setAppointments).catch(() => {
-      const demo = JSON.parse(localStorage.getItem('medicare-demo-appointments') || '[]');
-      setAppointments(demo.length ? demo : seedAppointments);
-    });
-  }, []);
+    dispatch(fetchAppointments());
+  }, [dispatch]);
+  const downloadReport = async (appointment) => {
+    try {
+      const blob = await apiRequestBlob(`/api/appointments/${appointment._id}/report`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = appointment.reportName || 'appointment-report';
+      link.click();
+      URL.revokeObjectURL(url);
+      setDownloadError('');
+    } catch (downloadErrorValue) {
+      setDownloadError(downloadErrorValue.message);
+    }
+  };
   const years = useMemo(() => ['All', ...new Set(appointments.map((item) => item.date?.slice(0, 4)).filter(Boolean))].sort((a, b) => b.localeCompare(a)), [appointments]);
   const filtered = appointments.filter((item) => year === 'All' || item.date?.startsWith(year));
   return (
     <div className="page-card appointments-card">
       <div className="page-title"><div><span>PATIENT RECORD</span><h1>My Appointments</h1></div><label className="year-filter">Year<select value={year} onChange={(e) => setYear(e.target.value)}>{years.map((item) => <option key={item}>{item}</option>)}</select></label></div>
-      {filtered.length ? (
+      {downloadError && <div className="form-error profile-error">{downloadError}</div>}
+      {error && <div className="form-error profile-error">{error}</div>}
+      {loading && <p className="loading-message">Loading appointments...</p>}
+      {!loading && filtered.length ? (
         <div className="appointment-grid">{filtered.map((item) => (
           <article className="appointment-card" key={item._id}>
             <div className="appointment-date"><span>{new Date(`${item.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short' })}</span><b>{item.date?.slice(-2)}</b></div>
-            <div className="appointment-info"><span className={`status ${item.status?.toLowerCase()}`}>{item.status || 'Confirmed'}</span><h2>{item.doctorType}</h2><p><FiClock /> {item.time} <i /> Dr. MediCare Specialist</p>{item.comments && <small>{item.comments}</small>}</div>
+            <div className="appointment-info"><span className={`status ${item.status?.toLowerCase()}`}>{item.status || 'Confirmed'}</span><h2>{item.doctorType}</h2><p><FiClock /> {item.time} <i /> Dr. MediCare Specialist</p>{item.comments && <small>{item.comments}</small>}{item.reportName && <button className="report-download" onClick={() => downloadReport(item)}>Download {item.reportName}</button>}</div>
             <button className="appointment-more" aria-label="Appointment options">•••</button>
           </article>
         ))}</div>
-      ) : (
+      ) : !loading && !error ? (
         <div className="empty-state"><FiCalendar /><h2>No appointments found</h2><p>Choose a specialty and schedule your first visit.</p><a className="button button-primary" href="/book">Book appointment</a></div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -356,12 +433,20 @@ function ServicesPage() {
 function ProtectedApp({ session, setSession }) {
   const [sidebar, setSidebar] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    if (!location.state?.notice) return;
+    const timer = setTimeout(() => navigate(location.pathname, { replace: true, state: null }), 3000);
+    return () => clearTimeout(timer);
+  }, [location.pathname, location.state, navigate]);
   const logout = () => {
     localStorage.removeItem('medicare-session');
-    setSession(null); navigate('/login');
+    setSession(null);
+    navigate('/login');
   };
   return (
     <div className="app-shell">
+      {location.state?.notice && <div className="toast auth-toast" role="status">{location.state.notice}</div>}
       <Sidebar open={sidebar} onClose={() => setSidebar(false)} session={session} onLogout={logout} />
       <div className="app-content">
         <AppHeader session={session} onLogout={logout} onMenu={() => setSidebar(!sidebar)} />
@@ -380,7 +465,9 @@ function ProtectedApp({ session, setSession }) {
 }
 
 function App() {
-  const [session, setSession] = useState(getSession);
+  const dispatch = useDispatch();
+  const session = useSelector((state) => state.auth.session);
+  const setSession = (nextSession) => dispatch(nextSession ? sessionUpdated(nextSession) : sessionCleared());
   const [menu, setMenu] = useState(false);
   return (
     <BrowserRouter>

@@ -1,16 +1,17 @@
 # MediCare+ Doctor Appointment
 
-A full-stack doctor appointment SPA built with React, Redux Toolkit dependencies, React Router, Tailwind CSS, Express, JWT authentication, and MongoDB.
+A full-stack doctor appointment SPA built with React, Redux Toolkit and async thunks, React Router, Tailwind CSS, Express, JWT authentication, and MongoDB.
 
 ## Features
 
 - Patient registration and login
-- Responsive patient profile
-- Appointment booking with validation and report name
+- Responsive patient profile with photo upload
+- Appointment booking with validation and MongoDB-backed report uploads
 - Appointment history with year filtering
 - Hospital services and specialist showcase
-- FAQ accordion
+- Doctor carousel and FAQ accordion
 - MongoDB persistence with an in-memory demo fallback
+- Redux authentication and appointment state
 - React Testing Library/Vitest unit tests
 
 ## Local development
@@ -44,4 +45,4 @@ The Express server serves the built React app from `Frontend/dist`.
 
 ## Hosting
 
-The included `render.yaml` can deploy the app on Render. Set `MONGO_URI` in the Render dashboard; `JWT_SECRET` is generated automatically. Connect the repository, choose Blueprint, and deploy.
+The included `render.yaml` deploys the frontend and backend together on Render's free web-service plan. Set `MONGO_URI` and `JWT_SECRET` in the Render dashboard (the Blueprint can generate `JWT_SECRET`). Use the configured build command to include frontend build dependencies. Free instances can sleep while idle.

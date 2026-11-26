@@ -18,6 +18,8 @@ const appointmentSchema = new mongoose.Schema({
   time: { type: String, required: true },
   comments: String,
   reportName: String,
+  reportData: String,
+  reportContentType: String,
   status: { type: String, enum: ['Confirmed', 'Pending', 'Completed', 'Cancelled'], default: 'Confirmed' }
 }, { timestamps: true });
 
