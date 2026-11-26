@@ -3,7 +3,7 @@ services:
     name: medicare-plus
     runtime: node
     plan: free
-    buildCommand: npm install && npm --prefix Frontend install && npm run build
+    buildCommand: npm install && npm --prefix Frontend install --include=dev && npm run build
     startCommand: npm start
     envVars:
       - key: NODE_ENV
