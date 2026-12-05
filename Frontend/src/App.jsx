@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { useDispatch, useSelector } from 'react-redux';
 import {
   FiActivity, FiCalendar, FiChevronDown, FiChevronLeft, FiChevronRight, FiClock, FiHome,
-  FiLogOut, FiMenu, FiPhone, FiShield, FiStar, FiUser, FiX
+  FiLogOut, FiMenu, FiMessageCircle, FiPhone, FiSend, FiShield, FiStar, FiUser, FiX
 } from 'react-icons/fi';
 import { apiRequest, apiRequestBlob } from './services/api';
 import { sessionCleared, sessionUpdated } from './store/authSlice';
@@ -55,6 +55,7 @@ function AppHeader({ session, onLogout, onMenu }) {
         <a href="/book"><FiCalendar /> Book Appointment</a>
         <a href="/appointments"><FiClock /> My Appointments</a>
         <a href="/services"><FiActivity /> Services</a>
+        <a href="/assistant"><FiMessageCircle /> AI Assistant</a>
       </div>
       <div className="header-profile">
         {session?.user?.avatar
@@ -86,6 +87,7 @@ function Sidebar({ open, onClose, session, onLogout }) {
           <a href="/book"><FiCalendar /> Book Appointment</a>
           <a href="/appointments"><FiClock /> My Appointments</a>
           <a href="/services"><FiActivity /> Services</a>
+          <a href="/assistant"><FiMessageCircle /> AI Assistant</a>
         </nav>
         <button className="logout" onClick={onLogout}><FiLogOut /> Logout</button>
       </aside>
@@ -430,6 +432,103 @@ function ServicesPage() {
   );
 }
 
+function AIAssistant() {
+  const [models, setModels] = useState([]);
+  const [selectedModel, setSelectedModel] = useState('');
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const conversationEnd = useRef(null);
+
+  useEffect(() => {
+    apiRequest('/api/assistant/models')
+      .then(({ models: availableModels }) => {
+        setModels(availableModels);
+        setSelectedModel(availableModels[0]?.id || '');
+      })
+      .catch((requestError) => setError(requestError.message));
+  }, []);
+
+  useEffect(() => {
+    conversationEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, loading]);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const content = draft.trim();
+    if (!content || !selectedModel || loading) return;
+    const history = [...messages, { role: 'user', content }].slice(-11);
+    setLoading(true);
+    setError('');
+    try {
+      const result = await apiRequest('/api/assistant/chat', {
+        method: 'POST',
+        body: JSON.stringify({ model: selectedModel, messages: history })
+      });
+      setMessages([...history, { role: 'assistant', content: result.reply }]);
+      setDraft('');
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="page-card ai-assistant-card">
+      <div className="page-title">
+        <div><span>MEDICARE+ SUPPORT</span><h1>AI Assistant</h1></div>
+        <label className="ai-model-picker">Model
+          <select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} disabled={!models.length || loading}>
+            {models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="ai-disclosure" role="note">
+        AI-generated information can be wrong. This assistant can help with appointments and general health education, but it cannot diagnose or recommend treatment. For emergencies, contact your local emergency services. Please don’t share passwords, account details, or identifying medical information.
+      </div>
+      {!models.length ? (
+        <div className="ai-empty-state">
+          <FiMessageCircle />
+          <h2>{error ? 'Assistant is unavailable' : 'Assistant setup is needed'}</h2>
+          <p>{error || 'Add an OpenAI or Gemini API key and model list to the server environment to enable chat.'}</p>
+        </div>
+      ) : (
+        <>
+          <div className="ai-chat-history" aria-live="polite" aria-label="Conversation">
+            {!messages.length && (
+              <div className="ai-welcome">
+                <span className="ai-avatar"><FiMessageCircle /></span>
+                <div><strong>How can I help?</strong><p>Ask about using MediCare+, booking an appointment, or preparing for a visit.</p></div>
+              </div>
+            )}
+            {messages.map((message, index) => (
+              <div className={`ai-message ${message.role}`} key={`${message.role}-${index}`}>
+                {message.content}
+              </div>
+            ))}
+            {loading && <div className="ai-message assistant ai-thinking" role="status">Thinking…</div>}
+            <div ref={conversationEnd} />
+          </div>
+          {error && <div className="form-error profile-error" role="alert">{error}</div>}
+          <div className="ai-suggestions" aria-label="Suggested questions">
+            {['How do I book an appointment?', 'What should I bring to a visit?', 'What services are available?'].map((question) => (
+              <button key={question} type="button" onClick={() => setDraft(question)} disabled={loading}>{question}</button>
+            ))}
+          </div>
+          <form className="ai-composer" onSubmit={submit}>
+            <label className="visually-hidden" htmlFor="assistant-message">Your message</label>
+            <textarea id="assistant-message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={2000} placeholder="Ask a question…" disabled={loading} />
+            <button className="button button-primary" type="submit" disabled={loading || !draft.trim() || !selectedModel} aria-label="Send message"><FiSend /> Send</button>
+          </form>
+          <small className="ai-privacy-note">Your chat is sent to the selected AI provider to generate a reply. This app keeps the conversation only in page memory.</small>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ProtectedApp({ session, setSession }) {
   const [sidebar, setSidebar] = useState(false);
   const navigate = useNavigate();
@@ -456,6 +555,7 @@ function ProtectedApp({ session, setSession }) {
             <Route path="/book" element={<BookAppointment session={session} />} />
             <Route path="/appointments" element={<Appointments />} />
             <Route path="/services" element={<ServicesPage />} />
+            <Route path="/assistant" element={<AIAssistant />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </div>
