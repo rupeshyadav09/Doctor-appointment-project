@@ -163,6 +163,10 @@ app.post('/api/appointments', auth, async (req, res) => {
   if (!doctorTypes.includes(doctorType) || !dateIsValid || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time || '')) {
     return res.status(400).json({ message: 'Choose a valid specialty, date and time' });
   }
+  const today = new Date().toISOString().slice(0, 10);
+  if (date < today) {
+    return res.status(400).json({ message: 'Appointment date must be today or later' });
+  }
   if (comments !== undefined && (typeof comments !== 'string' || comments.length > 2000)) {
     return res.status(400).json({ message: 'Comments must be no longer than 2000 characters' });
   }
