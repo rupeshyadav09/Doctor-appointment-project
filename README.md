@@ -76,6 +76,8 @@ The React frontend manages page navigation and application state. It sends authe
 | `POST` | `/api/appointments` | Bearer JWT | Create an appointment and optional report |
 | `GET` | `/api/appointments/:id/report` | Bearer JWT | Download an appointment report |
 | `GET` | `/api/services` | No | Retrieve available medical services |
+| `GET` | `/api/assistant/models` | Bearer JWT | List configured AI models |
+| `POST` | `/api/assistant/chat` | Bearer JWT | Send a short chat to the selected AI model |
 
 Successful write operations return JSON. Invalid input is returned with HTTP `400`, authentication failures with `401`, duplicate registration with `409`, and missing records with `404`.
 
@@ -88,6 +90,8 @@ Successful write operations return JSON. Invalid input is returned with HTTP `40
 - Reports are limited to PDF, JPG, or PNG and 3 MB.
 - JWT and MongoDB secrets are supplied through environment variables.
 - Appointment reports are restricted to the authenticated user who created them.
+- The AI assistant requires an authenticated session, limits request size and frequency, and does not save chat messages in this application.
+- AI provider keys remain on the server. Do not enter passwords, account details, or identifying medical information into the assistant.
 
 ## Testing
 
@@ -162,15 +166,18 @@ The included `render.yaml` deploys the frontend and backend together on Render's
 
 The current deployment uses Render for hosting and MongoDB Atlas for database persistence. Uploaded reports and profile images are stored as data in the existing MongoDB-backed application records. The architecture can be moved to managed object storage for larger files.
 
-### GenAI Future Plan
+### AI Assistant and model providers
 
-GenAI is not implemented in the current submission. A useful integration would be an appointment assistant that:
+The patient area includes an AI assistant for MediCare+ navigation, appointment questions, and general health education. It is not a diagnostic or treatment tool. For personal medical decisions, contact a qualified clinician; for emergencies, contact local emergency services.
 
-- explains common visit preparation steps
-- summarizes a patient's submitted symptom notes for the medical dashboard
-- suggests relevant specialties for a user to discuss with a healthcare professional
-- converts appointment data into a concise reminder
-- answers general service and FAQ questions
+The backend supports OpenAI's Responses API and Google's Gemini Interactions API. Provider keys are read only by the server, and the assistant screen offers models only for providers with a configured key. Set one or both providers in the deployment environment:
 
-The assistant would call a secured backend endpoint rather than exposing an AI provider key in the frontend. The backend would validate the user session, apply role-based access control, send only necessary context to the AI provider, log audit events, and avoid making medical diagnoses. Human medical professionals would remain responsible for final decisions.
+```env
+OPENAI_API_KEY=your-openai-key
+OPENAI_MODELS=gpt-6.2-sol,gpt-6-luna
+GEMINI_API_KEY=your-gemini-key
+GEMINI_MODELS=gemini-3.8-flash,gemini-3.5-flash-lite
+```
+
+The model lists are comma-separated and can be changed to model IDs enabled for your provider accounts. Chat history stays in page memory and is not saved by this app. Messages are sent to the selected provider to generate replies, so review that provider's data handling terms before deployment. The assistant does not receive the patient's profile, appointments, or uploaded reports.
 
